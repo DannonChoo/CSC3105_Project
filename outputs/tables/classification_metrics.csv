@@ -1,0 +1,2 @@
+accuracy,precision,recall,f1,roc_auc,task,selected_model,validation_roc_auc,best_dnn_config
+0.8805555555555555,0.9024676850763808,0.8533333333333334,0.8772130211307824,0.9491638196019148,"PATH_PAIR_CLASS (0=LOS/NLOS, 1=NLOS/NLOS)",dnn_mlp_classifier,0.9497448079761005,"{'hidden_layer_sizes': (256, 128), 'alpha': 0.0005, 'learning_rate_init': 0.0008}"

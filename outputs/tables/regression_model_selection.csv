@@ -1,0 +1,6 @@
+model,validation_r2
+dnn_mlp_regressor,0.7409343753136389
+random_forest_tuned,0.7248283198150258
+random_forest_baseline,0.7245751996753884
+rf_et_blend,0.7192232900374311
+extra_trees_tuned,0.7081822198036546

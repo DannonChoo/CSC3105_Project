@@ -1,0 +1,3 @@
+model,validation_roc_auc
+dnn_mlp_classifier,0.9497448079761005
+extra_trees_classifier,0.946677361798839

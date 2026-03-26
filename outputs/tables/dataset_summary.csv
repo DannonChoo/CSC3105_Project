@@ -1,0 +1,2 @@
+rows,columns,nlos_count,los_count,nlos_ratio,range_mean_m,range_std_m,range_min_m,range_max_m,num_missing
+42000,1033,21000,21000,0.5,3.8315192857142857,2.3559757465811275,0.0,28.02,0
