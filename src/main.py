@@ -6,11 +6,15 @@ from pathlib import Path
 
 import pandas as pd
 
-from config import OUTPUT_DIR, MODEL_DIR, PLOT_DIR, TABLE_DIR, TEST_SIZE, TARGET_RANGE_COL, TARGET_SECOND_RANGE_COL
+from config import (
+    OUTPUT_DIR, MODEL_DIR, PLOT_DIR, TABLE_DIR, TEST_SIZE, TARGET_RANGE_COL,
+    TARGET_SECOND_RANGE_COL, ENGINEERED_DATA_FILE, USE_SAVED_ENGINEERED_DATASET,
+)
 from data_utils import (
     load_all_parts, clean_dataset, normalize_cir, denoise_cir, 
     apply_outlier_capping, extract_second_path_exploratory, add_interpretable_cir_features,
     build_feature_table, get_cir_columns, summarize_dataset,
+    save_engineered_dataset, load_engineered_dataset,
 )
 from modeling import (
     validate_modeling_data,
@@ -49,45 +53,59 @@ def main() -> None:
     print("DATA ANALYTICS PIPELINE - UWB LOS/NLOS Classification & Range Estimation")
     print("=" * 80)
 
-    # ========================================================================
-    # PHASE 1: LOAD & INITIAL CLEANING (PDF Data Preparation / Data Cleaning)
-    # ========================================================================
-    print("\n[PHASE 1] Loading and cleaning dataset...")
-    raw = load_all_parts()
-    print(f"[OK] Loaded {raw.shape[0]:,} samples x {raw.shape[1]} columns")
+    if USE_SAVED_ENGINEERED_DATASET and ENGINEERED_DATA_FILE.exists():
+        print("\n[PHASE 1-3] Loading feature-engineered dataset...")
+        features = load_engineered_dataset(ENGINEERED_DATA_FILE)
+        print(f"[OK] Loaded engineered dataset: {features.shape[0]:,} samples x {features.shape[1]} columns")
 
-    clean = clean_dataset(raw)
-    print(f"[OK] After cleaning: {clean.shape[0]:,} samples")
+        raw = load_all_parts()
+        clean = clean_dataset(raw)
+        cir_cols = get_cir_columns(clean)
+        clean_normalized = normalize_cir(clean, cir_cols)
+        clean_denoised = denoise_cir(clean_normalized, cir_cols)
+    else:
+        # ========================================================================
+        # PHASE 1: LOAD & INITIAL CLEANING (PDF Data Preparation / Data Cleaning)
+        # ========================================================================
+        print("\n[PHASE 1] Loading and cleaning dataset...")
+        raw = load_all_parts()
+        print(f"[OK] Loaded {raw.shape[0]:,} samples x {raw.shape[1]} columns")
 
-    # ========================================================================
-    # PHASE 2: CIR PREPROCESSING (PDF Data Preparation / Data Preprocessing)
-    # ========================================================================
-    print("\n[PHASE 2] CIR preprocessing (normalization & denoising)...")
-    cir_cols = get_cir_columns(clean)
-    print(f"  Found {len(cir_cols)} CIR samples per record")
+        clean = clean_dataset(raw)
+        print(f"[OK] After cleaning: {clean.shape[0]:,} samples")
 
-    # CIR Normalization: per PDF context requires handling receiver sensitivity variations
-    clean_normalized = normalize_cir(clean, cir_cols)
-    print("[OK] CIR normalized by RXPACC (receiver preamble count)")
+        # ========================================================================
+        # PHASE 2: CIR PREPROCESSING (PDF Data Preparation / Data Preprocessing)
+        # ========================================================================
+        print("\n[PHASE 2] CIR preprocessing (normalization & denoising)...")
+        cir_cols = get_cir_columns(clean)
+        print(f"  Found {len(cir_cols)} CIR samples per record")
 
-    # CIR Denoising: per PDF context for robust multipath detection
-    clean_denoised = denoise_cir(clean_normalized, cir_cols)
-    print("[OK] CIR denoised with Savitzky-Golay filter")
+        # CIR Normalization: per PDF context requires handling receiver sensitivity variations
+        clean_normalized = normalize_cir(clean, cir_cols)
+        print("[OK] CIR normalized by RXPACC (receiver preamble count)")
 
-    # ========================================================================
-    # PHASE 3: FEATURE ENGINEERING (PDF Data Preparation / feature extraction)
-    # ========================================================================
-    print("\n[PHASE 3] Feature engineering and outlier analysis...")
-    
-    # Add interpretable CIR-derived features
-    clean_engineered = add_interpretable_cir_features(clean_denoised, cir_cols)
-    print("[OK] Added CIR summary statistics, energy windows, peak ratios")
+        # CIR Denoising: per PDF context for robust multipath detection
+        clean_denoised = denoise_cir(clean_normalized, cir_cols)
+        print("[OK] CIR denoised with Savitzky-Golay filter")
 
-    # Build comprehensive feature table (includes second-path for analysis only)
-    features, feat_metadata = build_feature_table(clean_engineered)
-    print(f"[OK] Built feature table: {feat_metadata['num_base_features']} base + "
-          f"{feat_metadata['num_engineered_features']} engineered features")
-    print(f"  → {feat_metadata['note']}")
+        # ========================================================================
+        # PHASE 3: FEATURE ENGINEERING (PDF Data Preparation / feature extraction)
+        # ========================================================================
+        print("\n[PHASE 3] Feature engineering and outlier analysis...")
+
+        # Add interpretable CIR-derived features
+        clean_engineered = add_interpretable_cir_features(clean_denoised, cir_cols)
+        print("[OK] Added CIR summary statistics, energy windows, peak ratios")
+
+        # Build comprehensive feature table (includes second-path for analysis only)
+        features, feat_metadata = build_feature_table(clean_engineered)
+        print(f"[OK] Built feature table: {feat_metadata['num_base_features']} base + "
+              f"{feat_metadata['num_engineered_features']} engineered features")
+        print(f"  → {feat_metadata['note']}")
+
+        saved_path = save_engineered_dataset(features, ENGINEERED_DATA_FILE)
+        print(f"[OK] Saved feature-engineered dataset to {saved_path}")
 
     # Outlier capping per PDF context (data cleaning robustness)
     features_capped, outlier_bounds = apply_outlier_capping(features)

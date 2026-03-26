@@ -3,6 +3,9 @@ from pathlib import Path
 
 # Update this if your CSV files are moved elsewhere
 DATA_GLOB = "data/uwb_dataset_part*.csv"
+ENGINEERED_DATA_DIR = Path("data/feature_engineered")
+ENGINEERED_DATA_FILE = ENGINEERED_DATA_DIR / "uwb_feature_engineered_dataset.csv"
+USE_SAVED_ENGINEERED_DATASET = True
 
 # Output folders
 OUTPUT_DIR = Path("outputs")

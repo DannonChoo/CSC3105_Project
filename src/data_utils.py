@@ -14,7 +14,7 @@ from config import (
     DATA_GLOB, TARGET_CLASS_COL, TARGET_RANGE_COL, BASE_FEATURE_COLS, CIR_PREFIX,
     NORMALIZE_CIR_BY_RXPACC, DENOISE_CIR, SAVGOL_WINDOW_LENGTH, SAVGOL_POLYORDER,
     OUTLIER_IQR_K, EXTRACT_SECOND_PATH, SECOND_PATH_GUARD_SAMPLES, SECOND_PATH_MIN_PROMINENCE,
-    TARGET_SECOND_RANGE_COL, SPEED_OF_LIGHT_M_PER_NS,
+    TARGET_SECOND_RANGE_COL, SPEED_OF_LIGHT_M_PER_NS, ENGINEERED_DATA_FILE,
 )
 
 
@@ -457,3 +457,15 @@ def summarize_dataset(df: pd.DataFrame) -> pd.DataFrame:
         "num_missing": int(df.isna().sum().sum()),
     }
     return pd.DataFrame([summary])
+
+
+def save_engineered_dataset(df: pd.DataFrame, file_path: Path = ENGINEERED_DATA_FILE) -> Path:
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(file_path, index=False)
+    return file_path
+
+
+def load_engineered_dataset(file_path: Path = ENGINEERED_DATA_FILE) -> pd.DataFrame:
+    if not file_path.exists():
+        raise FileNotFoundError(f"Engineered dataset not found: {file_path}")
+    return pd.read_csv(file_path)
