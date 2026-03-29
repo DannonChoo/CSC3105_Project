@@ -229,3 +229,251 @@ def save_nn_loss_curve(loss_curve: list[float], path: Path, title: str) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+def save_preprocessing_waveforms(
+    raw_df: pd.DataFrame,
+    normalized_df: pd.DataFrame,
+    denoised_df: pd.DataFrame,
+    cir_cols: list[str],
+    path: Path,
+    n_samples_per_class: int = 1,
+) -> None:
+    """Compare raw, normalized, and denoised CIR waveforms on the same samples."""
+    selected_indices: list[int] = []
+    for class_label in [0, 1]:
+        subset_idx = raw_df[raw_df["NLOS"] == class_label].index
+        if len(subset_idx) == 0:
+            continue
+        choose_n = min(n_samples_per_class, len(subset_idx))
+        selected = raw_df.loc[subset_idx].sample(choose_n, random_state=42).index.tolist()
+        selected_indices.extend(selected)
+
+    if not selected_indices:
+        return
+
+    n_rows = len(selected_indices)
+    fig, axes = plt.subplots(n_rows, 3, figsize=(16, max(4 * n_rows, 6)), sharex=True)
+    if n_rows == 1:
+        axes = np.array([axes])
+
+    x = np.arange(len(cir_cols))
+    stages = [
+        ("Raw CIR", raw_df, "#7f8c8d"),
+        ("Normalized CIR", normalized_df, "#2980b9"),
+        ("Denoised CIR", denoised_df, "#16a085"),
+    ]
+
+    for row_i, idx in enumerate(selected_indices):
+        class_name = "NLOS" if int(raw_df.loc[idx, "NLOS"]) == 1 else "LOS"
+        for col_i, (stage_name, frame, color) in enumerate(stages):
+            ax = axes[row_i, col_i]
+            y = frame.loc[idx, cir_cols].to_numpy(dtype=float)
+            ax.plot(x, y, color=color, linewidth=1.2)
+            ax.set_title(f"{stage_name} | Sample {idx} ({class_name})", fontsize=10, fontweight="bold")
+            ax.set_ylabel("CIR Magnitude")
+            ax.grid(True, alpha=0.25)
+            if row_i == n_rows - 1:
+                ax.set_xlabel("Tap Index (~1 ns resolution)")
+
+    fig.suptitle("CIR Preprocessing Comparison: Raw vs Normalized vs Denoised", fontsize=14, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def save_second_path_detection(
+    df: pd.DataFrame,
+    cir_cols: list[str],
+    path: Path,
+    n_samples: int = 6,
+) -> None:
+    """Visualize first and second dominant path detection on denoised CIR samples."""
+    required_cols = {"NLOS", "FP_IDX", "sp_found", "sp_idx"}
+    if not required_cols.issubset(df.columns):
+        return
+
+    if df.empty:
+        return
+
+    sample_count = min(n_samples, len(df))
+    sample_df = df.sample(sample_count, random_state=42)
+
+    n_cols = 2
+    n_rows = int(np.ceil(sample_count / n_cols))
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(14, max(4 * n_rows, 4)), sharex=True)
+    axes = np.array(axes).reshape(-1)
+
+    x = np.arange(len(cir_cols))
+    for i, (_, row) in enumerate(sample_df.iterrows()):
+        ax = axes[i]
+        y = row[cir_cols].to_numpy(dtype=float)
+        fp_idx = int(np.clip(row["FP_IDX"], 0, len(cir_cols) - 1))
+        class_name = "NLOS" if int(row["NLOS"]) == 1 else "LOS"
+
+        ax.plot(x, y, color="#2c3e50", linewidth=1.2, label="Denoised CIR")
+        ax.axvline(fp_idx, color="#27ae60", linestyle="--", linewidth=1.5, label="First path (FP_IDX)")
+
+        if int(row.get("sp_found", 0)) == 1 and pd.notna(row.get("sp_idx")):
+            sp_idx = int(np.clip(row["sp_idx"], 0, len(cir_cols) - 1))
+            ax.axvline(sp_idx, color="#e74c3c", linestyle="--", linewidth=1.5, label="Second dominant path")
+            ax.scatter([sp_idx], [y[sp_idx]], color="#e74c3c", s=25, zorder=3)
+
+        ax.set_title(f"Sample {int(row.name)} ({class_name})", fontsize=10, fontweight="bold")
+        ax.set_ylabel("CIR Magnitude")
+        ax.grid(True, alpha=0.25)
+        if i >= (n_rows - 1) * n_cols:
+            ax.set_xlabel("Tap Index (~1 ns resolution)")
+
+    for j in range(sample_count, len(axes)):
+        axes[j].axis("off")
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    if handles:
+        fig.legend(handles, labels, loc="upper right")
+    fig.suptitle("Second Dominant Path Detection on CIR", fontsize=14, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def save_feature_reduction_summary(
+    raw_num_features: int,
+    engineered_total_features: int,
+    model_input_features: int,
+    path: Path,
+) -> None:
+    """Show feature-space reduction from raw dataset to model-ready inputs."""
+    labels = ["Raw input columns", "Engineered table columns", "Model input features"]
+    values = [raw_num_features, engineered_total_features, model_input_features]
+    colors = ["#95a5a6", "#3498db", "#2ecc71"]
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    bars = ax.bar(labels, values, color=colors, alpha=0.85)
+    ax.set_title("Feature-Space Reduction Summary", fontsize=14, fontweight="bold")
+    ax.set_ylabel("Number of Columns / Features")
+    ax.grid(True, alpha=0.25, axis="y")
+
+    for bar, value in zip(bars, values):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            f"{int(value)}",
+            ha="center",
+            va="bottom",
+            fontweight="bold",
+        )
+
+    if raw_num_features > 0:
+        reduction_pct = 100.0 * (1.0 - (model_input_features / raw_num_features))
+        ax.text(
+            0.02,
+            0.95,
+            f"Reduction raw -> model: {reduction_pct:.1f}%",
+            transform=ax.transAxes,
+            ha="left",
+            va="top",
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", alpha=0.8),
+        )
+
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def save_environment_analysis(df: pd.DataFrame, path: Path) -> None:
+    """Visualize class behavior and range trends across indoor environments."""
+    if "environment_id" not in df.columns:
+        return
+
+    env_counts = (
+        df.groupby(["environment_id", "NLOS"]).size().unstack(fill_value=0).sort_index()
+    )
+    if 0 not in env_counts.columns:
+        env_counts[0] = 0
+    if 1 not in env_counts.columns:
+        env_counts[1] = 0
+    env_counts = env_counts[[0, 1]]
+
+    env_stats = (
+        df.groupby("environment_id")["RANGE"]
+        .agg(["mean", "median", "std"])
+        .fillna(0.0)
+        .sort_index()
+    )
+
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+
+    env_labels = env_counts.index.astype(int).astype(str)
+    axes[0].bar(env_labels, env_counts[0].values, label="LOS", color="#2ecc71", alpha=0.85)
+    axes[0].bar(
+        env_labels,
+        env_counts[1].values,
+        bottom=env_counts[0].values,
+        label="NLOS",
+        color="#e74c3c",
+        alpha=0.85,
+    )
+    axes[0].set_title("Class Distribution by Environment", fontweight="bold")
+    axes[0].set_xlabel("Environment ID")
+    axes[0].set_ylabel("Sample Count")
+    axes[0].legend()
+    axes[0].grid(True, alpha=0.25, axis="y")
+
+    x_idx = np.arange(len(env_labels))
+    axes[1].plot(x_idx, env_stats["mean"].values, marker="o", linewidth=2, label="Mean range")
+    axes[1].plot(x_idx, env_stats["median"].values, marker="s", linewidth=2, label="Median range")
+    axes[1].fill_between(
+        x_idx,
+        (env_stats["mean"] - env_stats["std"]).values,
+        (env_stats["mean"] + env_stats["std"]).values,
+        alpha=0.2,
+        color="#3498db",
+        label="Mean ± std",
+    )
+    axes[1].set_title("Range Trend by Environment", fontweight="bold")
+    axes[1].set_xlabel("Environment ID")
+    axes[1].set_ylabel("Range (m)")
+    axes[1].set_xticks(np.arange(len(env_labels)))
+    axes[1].set_xticklabels(env_labels)
+    axes[1].legend()
+    axes[1].grid(True, alpha=0.25)
+
+    fig.suptitle("Environment-Wise UWB Behavior Analysis", fontsize=14, fontweight="bold")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def save_feature_correlation_heatmap(
+    df: pd.DataFrame,
+    path: Path,
+    max_features: int = 20,
+) -> None:
+    """Plot a correlation heatmap for the highest-variance numeric model features."""
+    numeric = df.select_dtypes(include=[np.number]).copy()
+    exclude_cols = {"NLOS", "PATH_PAIR_CLASS", "RANGE", "SECOND_PATH_RANGE", "environment_id"}
+    keep_cols = [c for c in numeric.columns if c not in exclude_cols]
+    if not keep_cols:
+        return
+
+    variances = numeric[keep_cols].var().sort_values(ascending=False)
+    corr_cols = variances.head(max_features).index.tolist()
+    corr = numeric[corr_cols].corr()
+
+    fig, ax = plt.subplots(figsize=(12, 10))
+    im = ax.imshow(corr.values, cmap="coolwarm", vmin=-1, vmax=1)
+    ax.set_xticks(np.arange(len(corr_cols)))
+    ax.set_yticks(np.arange(len(corr_cols)))
+    ax.set_xticklabels(corr_cols, rotation=90, fontsize=8)
+    ax.set_yticklabels(corr_cols, fontsize=8)
+    ax.set_title(
+        f"Feature Correlation Heatmap (Top {len(corr_cols)} by Variance)",
+        fontsize=13,
+        fontweight="bold",
+    )
+    cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+    cbar.set_label("Pearson correlation", rotation=90)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close(fig)

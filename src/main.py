@@ -8,7 +8,8 @@ import pandas as pd
 
 from config import (
     OUTPUT_DIR, MODEL_DIR, PLOT_DIR, TABLE_DIR, TEST_SIZE, TARGET_RANGE_COL,
-    TARGET_SECOND_RANGE_COL, ENGINEERED_DATA_FILE, USE_SAVED_ENGINEERED_DATASET,
+    TARGET_SECOND_RANGE_COL, TARGET_CLASS_COL, ENGINEERED_DATA_FILE, USE_SAVED_ENGINEERED_DATASET,
+    PLOT_CIR_SAMPLES, PLOT_OUTLIER_ANALYSIS, PLOT_SECOND_PATH,
 )
 from data_utils import (
     load_all_parts, clean_dataset, normalize_cir, denoise_cir, 
@@ -31,6 +32,11 @@ from plots import (
     save_outlier_capping_effect,
     save_model_selection_scores,
     save_nn_loss_curve,
+    save_preprocessing_waveforms,
+    save_second_path_detection,
+    save_feature_reduction_summary,
+    save_environment_analysis,
+    save_feature_correlation_heatmap,
 )
 
 
@@ -135,9 +141,42 @@ def main() -> None:
     save_range_histogram(clean, PLOT_DIR / "range_histogram.png")
     print("    [OK] Range distribution histogram")
 
+    save_environment_analysis(clean, PLOT_DIR / "environment_wise_analysis.png")
+    print("    [OK] Environment-wise class/range analysis")
+
     # CIR waveform samples (key discriminant per PDF context)
-    save_cir_samples(clean_denoised, cir_cols, PLOT_DIR / "cir_samples_by_class.png", n_samples=3)
-    print("    [OK] CIR waveforms visualization (LOS vs NLOS)")
+    if PLOT_CIR_SAMPLES:
+        save_cir_samples(clean_denoised, cir_cols, PLOT_DIR / "cir_samples_by_class.png", n_samples=3)
+        print("    [OK] CIR waveforms visualization (LOS vs NLOS)")
+
+        save_preprocessing_waveforms(
+            clean,
+            clean_normalized,
+            clean_denoised,
+            cir_cols,
+            PLOT_DIR / "cir_preprocessing_comparison.png",
+            n_samples_per_class=1,
+        )
+        print("    [OK] Raw vs normalized vs denoised CIR comparison")
+
+    if PLOT_SECOND_PATH:
+        vis_samples = clean_denoised[[TARGET_CLASS_COL, "FP_IDX", "STDEV_NOISE", "RXPACC", *cir_cols]].copy()
+        per_class_samples = []
+        for class_label in [0, 1]:
+            subset = vis_samples[vis_samples[TARGET_CLASS_COL] == class_label]
+            if subset.empty:
+                continue
+            per_class_samples.append(subset.sample(min(6, len(subset)), random_state=42))
+        vis_samples = pd.concat(per_class_samples, axis=0).reset_index(drop=True)
+        sp_info = vis_samples.apply(lambda row: extract_second_path_exploratory(row, cir_cols), axis=1)
+        vis_second_path = pd.concat([vis_samples, sp_info], axis=1)
+        save_second_path_detection(
+            vis_second_path,
+            cir_cols,
+            PLOT_DIR / "second_dominant_path_detection.png",
+            n_samples=min(12, len(vis_second_path)),
+        )
+        print("    [OK] Second dominant path detection visualization")
 
     # Feature distributions by class
     top_features = [
@@ -150,8 +189,12 @@ def main() -> None:
 
     # Outlier capping effect (before/after)
     cap_cols = ["cir_energy", "peak1_val", "post_pre_energy_ratio", "pre_fp_max"]
-    save_outlier_capping_effect(features, features_capped, cap_cols, PLOT_DIR / "outlier_capping_effect.png")
-    print("    [OK] Outlier capping before/after")
+    if PLOT_OUTLIER_ANALYSIS:
+        save_outlier_capping_effect(features, features_capped, cap_cols, PLOT_DIR / "outlier_capping_effect.png")
+        print("    [OK] Outlier capping before/after")
+
+    save_feature_correlation_heatmap(features_capped, PLOT_DIR / "feature_correlation_heatmap.png", max_features=20)
+    print("    [OK] Feature correlation heatmap")
 
     # ========================================================================
     # PHASE 5: DATA SPLITTING (PDF Data Mining / test accuracy methodology)
@@ -162,6 +205,15 @@ def main() -> None:
     validation_info = validate_modeling_data(features_capped)
     print(f"[OK] Data validation passed: {validation_info['num_samples']:,} rows, "
           f"{validation_info['num_model_features']} model features, no missing/non-finite values")
+
+    save_feature_reduction_summary(
+        raw_num_features=clean.shape[1],
+        engineered_total_features=features.shape[1],
+        model_input_features=validation_info["num_model_features"],
+        path=PLOT_DIR / "feature_reduction_summary.png",
+    )
+    print("[OK] Feature-space reduction summary")
+
     bundle = split_data(features_capped)
     print(f"[OK] Train set: {bundle.X_train.shape[0]:,} samples, {bundle.X_train.shape[1]} features")
     print(f"[OK] Test set: {bundle.X_test.shape[0]:,} samples")

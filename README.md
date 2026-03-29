@@ -145,6 +145,11 @@ Implemented plots include:
 - Class distribution histogram.
 - Range histogram.
 - CIR samples by class.
+- Raw vs normalized vs denoised CIR waveform comparison.
+- Second dominant path detection on denoised CIR.
+- Environment-wise class/range analysis across 7 indoor environments.
+- Feature-space reduction summary (raw columns -> engineered table -> model inputs).
+- Feature correlation heatmap (top variance model features).
 - Feature distribution grid.
 - Outlier capping before/after comparison.
 - Confusion matrix.
@@ -162,6 +167,50 @@ Theoretical justification:
 - Pair-class framing aligns with the PDF rule about two dominant shortest paths.
 - Two-target regression aligns with the PDF requirement to estimate distances for both dominant paths.
 - Validation-driven model selection reduces arbitrary model choice and supports defensible reporting.
+
+## 4A. Targeted Visualization Gap Assessment and Decisions
+
+The following enhancements were reviewed against the assignment requirements in
+`CSC3105_Mini_Project_2026.pdf` and implemented because they strengthen the required
+"Data Preparation -> Data Mining -> Data Visualization -> Result Analysis" storyline.
+
+1. Second dominant path detection visualization
+- Why it makes sense:
+  - The PDF explicitly asks for two dominant shortest-path classification and distance estimation.
+  - Showing first-path (`FP_IDX`) and detected second path on CIR improves interpretability.
+- Implementation:
+  - Added `outputs/plots/second_dominant_path_detection.png`.
+  - Detection uses existing exploratory function `extract_second_path_exploratory(...)`.
+
+2. Before-vs-after CIR preprocessing waveform plot
+- Why it makes sense:
+  - The code already performs normalization and denoising, but visual evidence is needed for report clarity.
+  - This directly supports Data Preparation/Preprocessing justification.
+- Implementation:
+  - Added `outputs/plots/cir_preprocessing_comparison.png` with side-by-side raw, normalized, and denoised waveforms on the same samples.
+
+3. Feature reduction summary visual
+- Why it makes sense:
+  - The PDF asks whether data reduction is needed and how it is handled.
+  - A compact chart makes the reduction decision explicit and report-ready.
+- Implementation:
+  - Added `outputs/plots/feature_reduction_summary.png`.
+  - Current run shows reduction from `1033` raw columns to `39` model input features.
+
+4. Environment-wise analysis plot
+- Why it makes sense:
+  - The PDF states the dataset spans 7 indoor environments.
+  - Visualizing behavior by environment supports generalization and non-location-specific reasoning.
+- Implementation:
+  - Added `outputs/plots/environment_wise_analysis.png`.
+  - Plot includes per-environment class composition and range trend statistics.
+
+5. Feature correlation heatmap
+- Why it makes sense:
+  - Supports explanation of redundant/related engineered features and feature-importance interpretation.
+  - Useful for Result Analysis discussion of model behavior.
+- Implementation:
+  - Added `outputs/plots/feature_correlation_heatmap.png` (top-variance numeric model features).
 
 ## 5. Output Artifacts
 
@@ -184,6 +233,11 @@ Theoretical justification:
 - `outputs/plots/class_distribution.png`
 - `outputs/plots/range_histogram.png`
 - `outputs/plots/cir_samples_by_class.png`
+- `outputs/plots/cir_preprocessing_comparison.png`
+- `outputs/plots/second_dominant_path_detection.png`
+- `outputs/plots/environment_wise_analysis.png`
+- `outputs/plots/feature_reduction_summary.png`
+- `outputs/plots/feature_correlation_heatmap.png`
 - `outputs/plots/feature_distributions.png`
 - `outputs/plots/outlier_capping_effect.png`
 - `outputs/plots/confusion_matrix.png`
