@@ -8,28 +8,34 @@
     "task": "PATH_PAIR_CLASS (0=LOS/NLOS, 1=NLOS/NLOS)",
     "selected_model": "dnn_mlp_classifier",
     "validation_roc_auc": 0.9497448079761005,
-    "best_dnn_config": "{'hidden_layer_sizes': (256, 128), 'alpha': 0.0005, 'learning_rate_init': 0.0008}"
+    "best_dnn_config": "{'hidden_layer_sizes': (256, 128), 'alpha': 0.0005, 'learning_rate_init': 0.0008}",
+    "training_time_s": 64.58,
+    "inference_time_s": 0.0318,
+    "inference_samples": 12600
   },
   "regression": {
     "task": "Two-path distance estimation (RANGE and SECOND_PATH_RANGE)",
-    "rmse_range": 1.3345366024679461,
-    "rmse_second_path": 1.3597397755827911,
-    "mae_range": 1.011085225900834,
+    "rmse_range": 1.3345366024679457,
+    "rmse_second_path": 1.359739775582791,
+    "mae_range": 1.0110852259008343,
     "mae_second_path": 1.031674946701831,
     "r2_range": 0.6754199309298934,
     "r2_second_path": 0.8114254219100627,
-    "rmse_avg": 1.3471381890253686,
+    "rmse_avg": 1.3471381890253684,
     "mae_avg": 1.0213800863013325,
     "r2_avg": 0.7434226764199781,
     "selected_model": "dnn_mlp_regressor",
-    "validation_r2": 0.7409343753136389,
-    "best_dnn_config": "{'hidden_layer_sizes': (128, 128, 64), 'alpha': 0.001, 'learning_rate_init': 0.0006}"
+    "validation_r2": 0.740934375313639,
+    "best_dnn_config": "{'hidden_layer_sizes': (128, 128, 64), 'alpha': 0.001, 'learning_rate_init': 0.0006}",
+    "training_time_s": 169.21,
+    "inference_time_s": 0.0274,
+    "inference_samples": 12600
   },
   "data_preparation": {
     "initial_samples": 42000,
     "after_cleaning": 42000,
     "cir_normalization": "RXPACC-based (receiver sensitivity correction)",
-    "denoising": "Savitzky-Goyal filter (window=11, polyorder=3)",
+    "denoising": "Savitzky-Golay filter (window=11, polyorder=3)",
     "outlier_handling": "IQR-based capping (k=1.5)",
     "num_features": 39
   },
@@ -38,7 +44,7 @@
     "classification_algorithm": "dnn_mlp_classifier",
     "classification_validation_roc_auc": 0.9497448079761005,
     "regression_algorithm": "dnn_mlp_regressor",
-    "regression_validation_r2": 0.7409343753136389
+    "regression_validation_r2": 0.740934375313639
   },
   "data_validation": {
     "num_samples": 42000,

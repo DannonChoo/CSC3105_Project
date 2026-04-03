@@ -1,9 +1,9 @@
-
 """Main entry point for the UWB analytics pipeline."""
 
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -208,8 +208,15 @@ def main() -> None:
 
     # Phase 6: train and evaluate LOS/NLOS classifier.
     print("\n[PHASE 6] LOS/NLOS Binary Classification...")
+    clf_train_start = time.time()
     clf_model, clf_pred, clf_proba, clf_metrics, cm, clf_report, clf_val_scores, clf_nn_loss = train_classifier(bundle)
-    
+    clf_train_time = round(time.time() - clf_train_start, 2)
+
+    # Measure inference time on the held-out test set.
+    clf_infer_start = time.time()
+    _ = clf_model.predict(bundle.X_test)
+    clf_infer_time = round(time.time() - clf_infer_start, 4)
+
     print(f"[OK] Classification Results ({clf_metrics['selected_model']}):")
     print(f"    Accuracy:  {clf_metrics['accuracy']:.4f}")
     print(f"    Precision: {clf_metrics['precision']:.4f}")
@@ -217,6 +224,8 @@ def main() -> None:
     print(f"    F1-Score:  {clf_metrics['f1']:.4f}")
     print(f"    ROC-AUC:   {clf_metrics['roc_auc']:.4f}")
     print(f"    Validation ROC-AUC (selection): {clf_metrics['validation_roc_auc']:.4f}")
+    print(f"    Training time:   {clf_train_time:.2f}s")
+    print(f"    Inference time:  {clf_infer_time:.4f}s ({len(bundle.X_test)} samples)")
 
     # Save classification artifacts and diagnostics.
     clf_report.to_csv(TABLE_DIR / "classification_report.csv")
@@ -250,8 +259,15 @@ def main() -> None:
 
     # Phase 7: train and evaluate multi-target regressor.
     print("\n[PHASE 7] Range Estimation Regression...")
+    reg_train_start = time.time()
     reg_model, reg_pred, reg_metrics, reg_val_scores, reg_nn_loss = train_regressor(bundle)
-    
+    reg_train_time = round(time.time() - reg_train_start, 2)
+
+    # Measure inference time on the held-out test set.
+    reg_infer_start = time.time()
+    _ = reg_model.predict(bundle.X_test)
+    reg_infer_time = round(time.time() - reg_infer_start, 4)
+
     print(f"[OK] Regression Results ({reg_metrics['selected_model']}):")
     print(f"    RMSE (range):       {reg_metrics['rmse_range']:.4f} m")
     print(f"    RMSE (second path): {reg_metrics['rmse_second_path']:.4f} m")
@@ -261,6 +277,8 @@ def main() -> None:
     print(f"    R² (second path):   {reg_metrics['r2_second_path']:.4f}")
     print(f"    Average R²:         {reg_metrics['r2_avg']:.4f}")
     print(f"    Validation R² (model selection): {reg_metrics['validation_r2']:.4f}")
+    print(f"    Training time:   {reg_train_time:.2f}s")
+    print(f"    Inference time:  {reg_infer_time:.4f}s ({len(bundle.X_test)} samples)")
 
     # Save regression artifacts and diagnostics.
     pd.DataFrame([reg_metrics]).to_csv(TABLE_DIR / "regression_metrics.csv", index=False)
@@ -351,13 +369,23 @@ def main() -> None:
     print("\n[PHASE 9] Final summary and metadata...")
 
     metrics_summary = {
-        "classification": clf_metrics,
-        "regression": reg_metrics,
+        "classification": {
+            **clf_metrics,
+            "training_time_s": clf_train_time,
+            "inference_time_s": clf_infer_time,
+            "inference_samples": len(bundle.X_test),
+        },
+        "regression": {
+            **reg_metrics,
+            "training_time_s": reg_train_time,
+            "inference_time_s": reg_infer_time,
+            "inference_samples": len(bundle.X_test),
+        },
         "data_preparation": {
             "initial_samples": int(raw.shape[0]),
             "after_cleaning": int(clean.shape[0]),
             "cir_normalization": "RXPACC-based (receiver sensitivity correction)",
-            "denoising": "Savitzky-Goyal filter (window=11, polyorder=3)",
+            "denoising": "Savitzky-Golay filter (window=11, polyorder=3)",
             "outlier_handling": f"IQR-based capping (k={1.5})",
             "num_features": bundle.X_train.shape[1],
         },
