@@ -1,4 +1,6 @@
 
+"""Model training, validation, selection, and serialization helpers."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,6 +41,7 @@ from config import (
 
 @dataclass
 class TrainBundle:
+    """Container for train/test splits used by classifier and regressor pipelines."""
     X_train: pd.DataFrame
     X_test: pd.DataFrame
     y_cls_train: pd.Series
@@ -48,7 +51,7 @@ class TrainBundle:
 
 
 def validate_modeling_data(features: pd.DataFrame) -> dict:
-    """Validate input feature table before train/test split."""
+    """Validate feature-table schema and numeric integrity before splitting."""
     required_cols = [
         TARGET_CLASS_COL,
         "PATH_PAIR_CLASS",
@@ -102,11 +105,10 @@ def validate_modeling_data(features: pd.DataFrame) -> dict:
 
 def split_data(features: pd.DataFrame) -> TrainBundle:
     """
-    Split data into train/test with stratification (PDF Data Mining / test accuracy methodology).
-    
-    Build targets for two-dominant-path tasks.
-    - Classification target: PATH_PAIR_CLASS (LOS/NLOS or NLOS/NLOS)
-    - Regression targets: RANGE and SECOND_PATH_RANGE
+    Split features into train/test sets for classification and regression tasks.
+
+    Classification target: PATH_PAIR_CLASS.
+    Regression targets: RANGE and SECOND_PATH_RANGE.
     """
     # Columns to exclude from model inputs: targets and metadata.
     exclude_cols = [
@@ -130,6 +132,7 @@ def split_data(features: pd.DataFrame) -> TrainBundle:
 
 
 def _numeric_preprocessor(columns: list[str]) -> ColumnTransformer:
+    """Create a numeric preprocessing pipeline (median imputation + scaling)."""
     numeric_pipe = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="median")),
@@ -143,6 +146,7 @@ def _numeric_preprocessor(columns: list[str]) -> ColumnTransformer:
 
 
 def train_classifier(bundle: TrainBundle):
+    """Train and select the best classifier using validation ROC-AUC."""
     cols = bundle.X_train.columns.tolist()
 
     x_tr, x_val, y_tr, y_val = train_test_split(
@@ -168,6 +172,7 @@ def train_classifier(bundle: TrainBundle):
     tree_val_proba = tree_model.predict_proba(x_val)[:, 1]
     tree_val_auc = float(roc_auc_score(y_val, tree_val_proba))
 
+    # Candidate MLP settings for model selection.
     dnn_grid = [
         {"hidden_layer_sizes": (128, 64), "alpha": 1e-4, "learning_rate_init": 1e-3},
         {"hidden_layer_sizes": (256, 128), "alpha": 5e-4, "learning_rate_init": 8e-4},
@@ -242,9 +247,10 @@ def train_classifier(bundle: TrainBundle):
 
 
 def train_regressor(bundle: TrainBundle):
+    """Train and select the best regressor using validation average R2."""
     cols = bundle.X_train.columns.tolist()
 
-    # Model selection among multiple regressors to improve performance.
+    # Compare baseline/tuned tree models and an MLP regressor.
     X_tr, X_val, y_tr, y_val = train_test_split(
         bundle.X_train,
         bundle.y_reg_train,
@@ -277,6 +283,7 @@ def train_regressor(bundle: TrainBundle):
         max_depth=None,
     )
 
+    # Candidate MLP settings for model selection.
     dnn_grid = [
         {"hidden_layer_sizes": (128, 64), "alpha": 1e-4, "learning_rate_init": 1e-3},
         {"hidden_layer_sizes": (256, 128), "alpha": 5e-4, "learning_rate_init": 8e-4},
@@ -405,6 +412,7 @@ def feature_importance_from_pipeline(
     y_eval: pd.Series | pd.DataFrame | None = None,
     task: str = "classification",
 ) -> pd.DataFrame:
+    """Return feature importance from native model scores or permutation fallback."""
     if isinstance(model, dict) and model.get("type") == "rf_et_blend":
         rf_estimator = model["rf_model"].named_steps["reg"]
         et_estimator = model["et_model"].named_steps["reg"]
@@ -444,4 +452,5 @@ def feature_importance_from_pipeline(
 
 
 def save_model(model, path: str) -> None:
+    """Serialize a trained model object to disk using joblib."""
     joblib.dump(model, path)

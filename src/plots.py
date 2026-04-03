@@ -1,3 +1,5 @@
+"""Plotting utilities for EDA, model diagnostics, and report figures."""
+
 from __future__ import annotations
 
 import matplotlib
@@ -11,7 +13,7 @@ from sklearn.metrics import RocCurveDisplay, ConfusionMatrixDisplay
 
 
 def save_class_distribution(df: pd.DataFrame, path: Path) -> None:
-    """Visualize class balance per PDF Data Visualization / result analysis."""
+    """Save class-balance bar chart for LOS/NLOS labels."""
     counts = df["NLOS"].value_counts().sort_index()
     labels = ["LOS (0)", "NLOS (1)"]
     fig, ax = plt.subplots(figsize=(8, 5))
@@ -29,7 +31,7 @@ def save_class_distribution(df: pd.DataFrame, path: Path) -> None:
 
 
 def save_range_histogram(df: pd.DataFrame, path: Path) -> None:
-    """Visualize measured range distribution and statistics."""
+    """Save range histogram with mean and median markers."""
     fig, ax = plt.subplots(figsize=(10, 6))
     ax.hist(df["RANGE"], bins=50, color="#3498db", alpha=0.7, edgecolor="black")
     ax.axvline(df["RANGE"].mean(), color="red", linestyle="--", linewidth=2, label=f"Mean: {df['RANGE'].mean():.2f}m")
@@ -44,7 +46,7 @@ def save_range_histogram(df: pd.DataFrame, path: Path) -> None:
 
 
 def save_confusion_matrix(cm: np.ndarray, path: Path) -> None:
-    """Visualize classification confusion matrix per PDF Data Analysis / confusion matrix."""
+    """Save confusion-matrix plot for classification results."""
     disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=["LOS", "NLOS"])
     fig, ax = plt.subplots(figsize=(7, 6))
     disp.plot(values_format="d", ax=ax, colorbar=True, cmap="Blues")
@@ -54,7 +56,7 @@ def save_confusion_matrix(cm: np.ndarray, path: Path) -> None:
 
 
 def save_roc_curve(y_true, y_score, path: Path) -> None:
-    """ROC curve for binary classification evaluation per PDF Evaluation criteria."""
+    """Save ROC curve for binary classification."""
     fig, ax = plt.subplots(figsize=(7, 6))
     RocCurveDisplay.from_predictions(y_true, y_score, ax=ax, color="#e74c3c", linewidth=2.5)
     ax.set_title("ROC Curve (LOS/NLOS Classifier)", fontsize=14, fontweight="bold")
@@ -64,7 +66,7 @@ def save_roc_curve(y_true, y_score, path: Path) -> None:
 
 
 def save_feature_importance(imp_df: pd.DataFrame, path: Path, top_n: int = 20) -> None:
-    """Top-N feature importance bar chart per PDF feature ranking."""
+    """Save horizontal bar chart of top-N feature importances."""
     show = imp_df.head(top_n).iloc[::-1]
     fig, ax = plt.subplots(figsize=(10, 6))
     bars = ax.barh(show["feature"], show["importance"], color="#9b59b6", alpha=0.8)
@@ -76,7 +78,7 @@ def save_feature_importance(imp_df: pd.DataFrame, path: Path, top_n: int = 20) -
 
 
 def save_actual_vs_predicted(y_true, y_pred, path: Path) -> None:
-    """Scatter plot of actual vs predicted range for regression evaluation."""
+    """Save actual-vs-predicted scatter plot for regression."""
     fig, ax = plt.subplots(figsize=(8, 8))
     ax.scatter(y_true, y_pred, alpha=0.4, s=20, color="#3498db")
     lo = min(float(np.min(y_true)), float(np.min(y_pred)))
@@ -92,7 +94,7 @@ def save_actual_vs_predicted(y_true, y_pred, path: Path) -> None:
 
 
 def save_residual_plot(y_true, y_pred, path: Path) -> None:
-    """Residual plot to assess regression bias and variance."""
+    """Save residual plot for regression diagnostics."""
     residuals = y_true - y_pred
     fig, ax = plt.subplots(figsize=(9, 6))
     ax.scatter(y_pred, residuals, alpha=0.4, s=20, color="#16a085")
@@ -107,9 +109,7 @@ def save_residual_plot(y_true, y_pred, path: Path) -> None:
 
 def save_cir_samples(df: pd.DataFrame, cir_cols: list[str], path: Path, n_samples: int = 3) -> None:
     """
-    Visualize raw CIR waveforms by class per PDF Data Visualization / CIR inspection.
-    
-    Justification: CIR waveform shape distinguishes LOS (clean peak) from NLOS (multiple/delayed peaks).
+    Save representative CIR waveform samples for LOS and NLOS classes.
     """
     fig, axes = plt.subplots(2, 1, figsize=(14, 8))
     
@@ -134,7 +134,7 @@ def save_cir_samples(df: pd.DataFrame, cir_cols: list[str], path: Path, n_sample
 
 
 def save_feature_distributions(df: pd.DataFrame, feature_cols: list[str], path: Path, n_features: int = 9) -> None:
-    """Distributions of top engineered features by class for EDA."""
+    """Save feature-distribution histograms grouped by class."""
     n_features = min(n_features, len(feature_cols))
     n_cols = 3
     n_rows = (n_features + n_cols - 1) // n_cols
@@ -165,9 +165,7 @@ def save_feature_distributions(df: pd.DataFrame, feature_cols: list[str], path: 
 
 def save_outlier_capping_effect(df_before: pd.DataFrame, df_after: pd.DataFrame, 
                                   cap_cols: list[str], path: Path) -> None:
-    """
-    Show before/after outlier capping effect per PDF Data Preparation / outlier handling.
-    """
+    """Save before/after histograms to visualize outlier capping impact."""
     plot_cols = cap_cols[:4]  # Show first 4 features
     n_cols = 2
     n_rows = len(plot_cols)
@@ -196,7 +194,7 @@ def save_outlier_capping_effect(df_before: pd.DataFrame, df_after: pd.DataFrame,
 
 
 def save_model_selection_scores(scores: dict[str, float], path: Path, title: str, metric_label: str) -> None:
-    """Bar chart for model-selection validation scores."""
+    """Save model-selection score comparison chart."""
     names = list(scores.keys())
     values = [float(scores[k]) for k in names]
     order = np.argsort(values)
@@ -216,7 +214,7 @@ def save_model_selection_scores(scores: dict[str, float], path: Path, title: str
 
 
 def save_nn_loss_curve(loss_curve: list[float], path: Path, title: str) -> None:
-    """Training loss curve for MLP-based models."""
+    """Save training loss curve for MLP-based models."""
     if not loss_curve:
         return
 
@@ -239,7 +237,7 @@ def save_preprocessing_waveforms(
     path: Path,
     n_samples_per_class: int = 1,
 ) -> None:
-    """Compare raw, normalized, and denoised CIR waveforms on the same samples."""
+    """Save side-by-side raw, normalized, and denoised CIR waveforms."""
     selected_indices: list[int] = []
     for class_label in [0, 1]:
         subset_idx = raw_df[raw_df["NLOS"] == class_label].index
@@ -288,7 +286,7 @@ def save_second_path_detection(
     path: Path,
     n_samples: int = 6,
 ) -> None:
-    """Visualize first and second dominant path detection on denoised CIR samples."""
+    """Save first/second dominant path detection plot for sampled CIR traces."""
     required_cols = {"NLOS", "FP_IDX", "sp_found", "sp_idx"}
     if not required_cols.issubset(df.columns):
         return
@@ -343,7 +341,7 @@ def save_feature_reduction_summary(
     model_input_features: int,
     path: Path,
 ) -> None:
-    """Show feature-space reduction from raw dataset to model-ready inputs."""
+    """Save bar chart summarizing feature-space reduction across pipeline stages."""
     labels = ["Raw input columns", "Engineered table columns", "Model input features"]
     values = [raw_num_features, engineered_total_features, model_input_features]
     colors = ["#95a5a6", "#3498db", "#2ecc71"]
@@ -382,7 +380,7 @@ def save_feature_reduction_summary(
 
 
 def save_environment_analysis(df: pd.DataFrame, path: Path) -> None:
-    """Visualize class behavior and range trends across indoor environments."""
+    """Save environment-wise class counts and range trends."""
     if "environment_id" not in df.columns:
         return
 
@@ -450,7 +448,7 @@ def save_feature_correlation_heatmap(
     path: Path,
     max_features: int = 20,
 ) -> None:
-    """Plot a correlation heatmap for the highest-variance numeric model features."""
+    """Save a correlation heatmap for top-variance numeric features."""
     numeric = df.select_dtypes(include=[np.number]).copy()
     exclude_cols = {"NLOS", "PATH_PAIR_CLASS", "RANGE", "SECOND_PATH_RANGE", "environment_id"}
     keep_cols = [c for c in numeric.columns if c not in exclude_cols]

@@ -1,4 +1,6 @@
 
+"""Main entry point for the UWB analytics pipeline."""
+
 from __future__ import annotations
 
 import json
@@ -42,13 +44,7 @@ from plots import (
 
 def main() -> None:
     """
-    End-to-end data analytics pipeline aligning with PDF requirements.
-    
-    Implementation covers:
-    1. Data preparation (cleaning, preprocessing, feature extraction)
-    2. Data mining (supervised learning with rigorous train/test split)
-    3. Data visualization (comprehensive EDA and result plots)
-    4. Result analysis (metrics, feature importance, interpretability)
+    Run the full workflow: preprocessing, modeling, visualization, and reporting.
     """
     OUTPUT_DIR.mkdir(exist_ok=True)
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -70,9 +66,7 @@ def main() -> None:
         clean_normalized = normalize_cir(clean, cir_cols)
         clean_denoised = denoise_cir(clean_normalized, cir_cols)
     else:
-        # ========================================================================
-        # PHASE 1: LOAD & INITIAL CLEANING (PDF Data Preparation / Data Cleaning)
-        # ========================================================================
+        # Phase 1: load raw files and clean tabular/CIR values.
         print("\n[PHASE 1] Loading and cleaning dataset...")
         raw = load_all_parts()
         print(f"[OK] Loaded {raw.shape[0]:,} samples x {raw.shape[1]} columns")
@@ -80,31 +74,27 @@ def main() -> None:
         clean = clean_dataset(raw)
         print(f"[OK] After cleaning: {clean.shape[0]:,} samples")
 
-        # ========================================================================
-        # PHASE 2: CIR PREPROCESSING (PDF Data Preparation / Data Preprocessing)
-        # ========================================================================
+        # Phase 2: normalize and denoise CIR sequences.
         print("\n[PHASE 2] CIR preprocessing (normalization & denoising)...")
         cir_cols = get_cir_columns(clean)
         print(f"  Found {len(cir_cols)} CIR samples per record")
 
-        # CIR Normalization: per PDF context requires handling receiver sensitivity variations
+        # Normalize CIR by RXPACC to reduce receiver-gain variation.
         clean_normalized = normalize_cir(clean, cir_cols)
         print("[OK] CIR normalized by RXPACC (receiver preamble count)")
 
-        # CIR Denoising: per PDF context for robust multipath detection
+        # Denoise CIR while keeping main peak structure for multipath analysis.
         clean_denoised = denoise_cir(clean_normalized, cir_cols)
         print("[OK] CIR denoised with Savitzky-Golay filter")
 
-        # ========================================================================
-        # PHASE 3: FEATURE ENGINEERING (PDF Data Preparation / feature extraction)
-        # ========================================================================
+        # Phase 3: engineer model-ready CIR/tabular features.
         print("\n[PHASE 3] Feature engineering and outlier analysis...")
 
-        # Add interpretable CIR-derived features
+        # Add summary features derived from CIR shape and peak behavior.
         clean_engineered = add_interpretable_cir_features(clean_denoised, cir_cols)
         print("[OK] Added CIR summary statistics, energy windows, peak ratios")
 
-        # Build comprehensive feature table (includes second-path for analysis only)
+        # Build supervised-learning table with classification and regression targets.
         features, feat_metadata = build_feature_table(clean_engineered)
         print(f"[OK] Built feature table: {feat_metadata['num_base_features']} base + "
               f"{feat_metadata['num_engineered_features']} engineered features")
@@ -113,27 +103,25 @@ def main() -> None:
         saved_path = save_engineered_dataset(features, ENGINEERED_DATA_FILE)
         print(f"[OK] Saved feature-engineered dataset to {saved_path}")
 
-    # Outlier capping per PDF context (data cleaning robustness)
+    # Apply outlier capping before model split.
     features_capped, outlier_bounds = apply_outlier_capping(features)
     print(f"[OK] Applied IQR-based outlier capping ({len(outlier_bounds)} features)")
 
-    # ========================================================================
-    # PHASE 4: EXPLORATORY DATA ANALYSIS (PDF Data Visualization)
-    # ========================================================================
+    # Phase 4: EDA summaries and visual artifacts.
     print("\n[PHASE 4] Exploratory data analysis and documentation...")
 
-    # Dataset summary statistics
+    # Save compact dataset summary table.
     summary = summarize_dataset(clean)
     summary.to_csv(TABLE_DIR / "dataset_summary.csv", index=False)
     print(f"[OK] Dataset summary: {summary['rows'].values[0]:,} total samples")
     print(f"  LOS: {summary['los_count'].values[0]:,} | NLOS: {summary['nlos_count'].values[0]:,}")
 
-    # Feature statistics (before outlier capping)
+    # Save descriptive statistics for engineered features.
     features_describe = features.describe().T
     features_describe.to_csv(TABLE_DIR / "feature_describe.csv")
     print("[OK] Feature descriptive statistics saved")
 
-    # Class distribution and range statistics
+    # Generate core EDA plots.
     print("\n  Creating visualization plots...")
     save_class_distribution(clean, PLOT_DIR / "class_distribution.png")
     print("    [OK] Class distribution histogram")
@@ -144,7 +132,7 @@ def main() -> None:
     save_environment_analysis(clean, PLOT_DIR / "environment_wise_analysis.png")
     print("    [OK] Environment-wise class/range analysis")
 
-    # CIR waveform samples (key discriminant per PDF context)
+    # Optional CIR waveform visualizations.
     if PLOT_CIR_SAMPLES:
         save_cir_samples(clean_denoised, cir_cols, PLOT_DIR / "cir_samples_by_class.png", n_samples=3)
         print("    [OK] CIR waveforms visualization (LOS vs NLOS)")
@@ -178,7 +166,7 @@ def main() -> None:
         )
         print("    [OK] Second dominant path detection visualization")
 
-    # Feature distributions by class
+    # Compare top feature distributions by class.
     top_features = [
         "cir_energy", "peak2_to_peak1_ratio", "cir_std",
         "post_pre_energy_ratio", "pre_fp_max", "fp_signal_value",
@@ -187,7 +175,7 @@ def main() -> None:
     save_feature_distributions(features_capped, top_features, PLOT_DIR / "feature_distributions.png")
     print("    [OK] Feature distributions by class")
 
-    # Outlier capping effect (before/after)
+    # Optional before/after outlier-capping comparison.
     cap_cols = ["cir_energy", "peak1_val", "post_pre_energy_ratio", "pre_fp_max"]
     if PLOT_OUTLIER_ANALYSIS:
         save_outlier_capping_effect(features, features_capped, cap_cols, PLOT_DIR / "outlier_capping_effect.png")
@@ -196,9 +184,7 @@ def main() -> None:
     save_feature_correlation_heatmap(features_capped, PLOT_DIR / "feature_correlation_heatmap.png", max_features=20)
     print("    [OK] Feature correlation heatmap")
 
-    # ========================================================================
-    # PHASE 5: DATA SPLITTING (PDF Data Mining / test accuracy methodology)
-    # ========================================================================
+    # Phase 5: validate and split data.
     train_pct = int(round((1.0 - TEST_SIZE) * 100))
     test_pct = int(round(TEST_SIZE * 100))
     print(f"\n[PHASE 5] Train/test splitting (stratified {train_pct}/{test_pct})...")
@@ -220,9 +206,7 @@ def main() -> None:
     print(f"  Train class balance: LOS={int((1-bundle.y_cls_train).sum()):,}, "
           f"NLOS={int(bundle.y_cls_train.sum()):,}")
 
-    # ========================================================================
-    # PHASE 6: CLASSIFICATION (PDF Data Mining / LOS/NLOS prediction)
-    # ========================================================================
+    # Phase 6: train and evaluate LOS/NLOS classifier.
     print("\n[PHASE 6] LOS/NLOS Binary Classification...")
     clf_model, clf_pred, clf_proba, clf_metrics, cm, clf_report, clf_val_scores, clf_nn_loss = train_classifier(bundle)
     
@@ -234,18 +218,18 @@ def main() -> None:
     print(f"    ROC-AUC:   {clf_metrics['roc_auc']:.4f}")
     print(f"    Validation ROC-AUC (selection): {clf_metrics['validation_roc_auc']:.4f}")
 
-    # Save classification artifacts
+    # Save classification artifacts and diagnostics.
     clf_report.to_csv(TABLE_DIR / "classification_report.csv")
     pd.DataFrame([clf_metrics]).to_csv(TABLE_DIR / "classification_metrics.csv", index=False)
     save_model(clf_model, MODEL_DIR / "los_nlos_classifier.joblib")
     print("[OK] Model and reports saved")
 
-    # Classification visualizations
+    # Save confusion matrix and ROC plot.
     save_confusion_matrix(cm, PLOT_DIR / "confusion_matrix.png")
     save_roc_curve(bundle.y_cls_test, clf_proba, PLOT_DIR / "roc_curve.png")
     print("[OK] Confusion matrix and ROC curve saved")
 
-    # Model-selection diagnostics for classification
+    # Save model-selection diagnostics for classification.
     pd.DataFrame(
         [{"model": k, "validation_roc_auc": v} for k, v in clf_val_scores.items()]
     ).sort_values("validation_roc_auc", ascending=False).to_csv(
@@ -264,9 +248,7 @@ def main() -> None:
             title="DNN Classification Training Loss Curve",
         )
 
-    # ========================================================================
-    # PHASE 7: REGRESSION (PDF Data Mining / range estimation)
-    # ========================================================================
+    # Phase 7: train and evaluate multi-target regressor.
     print("\n[PHASE 7] Range Estimation Regression...")
     reg_model, reg_pred, reg_metrics, reg_val_scores, reg_nn_loss = train_regressor(bundle)
     
@@ -280,13 +262,12 @@ def main() -> None:
     print(f"    Average R²:         {reg_metrics['r2_avg']:.4f}")
     print(f"    Validation R² (model selection): {reg_metrics['validation_r2']:.4f}")
 
-    # Save regression artifacts
+    # Save regression artifacts and diagnostics.
     pd.DataFrame([reg_metrics]).to_csv(TABLE_DIR / "regression_metrics.csv", index=False)
     save_model(reg_model, MODEL_DIR / "range_regressor.joblib")
     print("[OK] Model and reports saved")
 
-    # Regression visualizations
-    # Plot both dominant-path regression targets separately for interpretability.
+    # Plot diagnostics for both regression targets.
     save_actual_vs_predicted(
         bundle.y_reg_test[TARGET_RANGE_COL],
         reg_pred[:, 0],
@@ -309,7 +290,7 @@ def main() -> None:
     )
     print("[OK] Regression plots saved")
 
-    # Model-selection diagnostics for regression
+    # Save model-selection diagnostics for regression.
     pd.DataFrame(
         [{"model": k, "validation_r2": v} for k, v in reg_val_scores.items()]
     ).sort_values("validation_r2", ascending=False).to_csv(
@@ -328,13 +309,11 @@ def main() -> None:
             title="DNN Regression Training Loss Curve",
         )
 
-    # ========================================================================
-    # PHASE 8: FEATURE IMPORTANCE (PDF feature importance ranking)
-    # ========================================================================
+    # Phase 8: compute and save feature-importance reports.
     print("\n[PHASE 8] Feature importance analysis...")
     feature_names = bundle.X_train.columns.tolist()
 
-    # Classification feature importance
+    # Classification feature importance.
     imp_df = feature_importance_from_pipeline(
         clf_model,
         feature_names,
@@ -351,7 +330,7 @@ def main() -> None:
         for idx, row in imp_df.head(5).iterrows():
             print(f"     {idx+1}. {row['feature']:30s} = {row['importance']:.4f}")
 
-    # Regression feature importance
+    # Regression feature importance.
     imp_reg_df = feature_importance_from_pipeline(
         reg_model,
         feature_names,
@@ -368,9 +347,7 @@ def main() -> None:
         for idx, row in imp_reg_df.head(5).iterrows():
             print(f"     {idx+1}. {row['feature']:30s} = {row['importance']:.4f}")
 
-    # ========================================================================
-    # PHASE 9: SUMMARY & REPORTING (PDF Result Analysis)
-    # ========================================================================
+    # Phase 9: write consolidated JSON summary.
     print("\n[PHASE 9] Final summary and metadata...")
 
     metrics_summary = {

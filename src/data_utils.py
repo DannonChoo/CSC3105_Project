@@ -1,4 +1,6 @@
 
+"""Data loading, preprocessing, and feature engineering utilities for UWB data."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -19,6 +21,7 @@ from config import (
 
 
 def load_all_parts(data_glob: str = DATA_GLOB) -> pd.DataFrame:
+    """Load all dataset parts and append source metadata for traceability."""
     paths = sorted(glob.glob(data_glob))
     if not paths:
         # fallback: search one folder above the project package
@@ -46,14 +49,10 @@ def load_all_parts(data_glob: str = DATA_GLOB) -> pd.DataFrame:
 
 def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Rigorous data cleaning per PDF Data Preparation / Preprocessing.
-    
-    Steps:
-    1. Force numeric type coercion (detect measurement errors)
-    2. Check and document null values (PDF: decide need for data cleaning)
-    3. Drop duplicates (randomized samples should not repeat)
-    4. Median imputation for missing values (robust to outliers)
-    5. Ensure label integrity 0/1
+    Clean the dataset before feature engineering.
+
+    Steps: numeric coercion, null inspection, duplicate removal, median imputation,
+    and class label normalization to integer 0/1.
     """
     df = df.copy()
     initial_rows = len(df)
@@ -90,6 +89,7 @@ def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def get_cir_columns(df: pd.DataFrame) -> list[str]:
+    """Return CIR column names sorted by tap index."""
     cir_cols = [c for c in df.columns if c.startswith(CIR_PREFIX) and c[len(CIR_PREFIX):].isdigit()]
     # Keep them numerically ordered
     cir_cols = sorted(cir_cols, key=lambda x: int(x.replace(CIR_PREFIX, "")))
@@ -98,11 +98,7 @@ def get_cir_columns(df: pd.DataFrame) -> list[str]:
 
 def normalize_cir(df: pd.DataFrame, cir_cols: list[str]) -> pd.DataFrame:
     """
-    Normalize CIR by RXPACC (preamble count).
-    
-    Justification (PDF context): UWB measurements have variable preamble counts (RXPACC).
-    Raw CIR amplitudes scale with RXPACC; normalization enables fair comparison across samples.
-    This matches signal processing best practices for receiver sensitivity analysis.
+    Normalize each CIR tap by RXPACC to reduce per-sample gain variation.
     """
     if not NORMALIZE_CIR_BY_RXPACC:
         return df
@@ -120,11 +116,7 @@ def normalize_cir(df: pd.DataFrame, cir_cols: list[str]) -> pd.DataFrame:
 
 def denoise_cir(df: pd.DataFrame, cir_cols: list[str]) -> pd.DataFrame:
     """
-    Apply Savitzky-Golay filter to CIR data.
-    
-    Justification (PDF context): NLOS multipath and measurement noise require signal smoothing.
-    Savitzky-Golay preserves peak structure (critical for LOS/NLOS classification and 
-    second-path detection) while reducing noise. Window=11, polyorder=3 balances smoothing and fidelity.
+    Apply Savitzky-Golay smoothing to CIR rows while preserving peak structure.
     """
     if not DENOISE_CIR:
         return df
@@ -146,13 +138,9 @@ def extract_second_path_exploratory(
     row: pd.Series, cir_cols: list[str], fp_idx_col: str = "FP_IDX"
 ) -> pd.Series:
     """
-    Extract the second dominant path index and amplitude for exploratory analysis.
-    
-    Justification (PDF LOS/NLOS estimation): The second dominant path reveals multipath 
-    propagation patterns. By design, this is NOT used as a model input (prevents leakage).
-    Used only for visualization and interpretation of channel structure.
-    
-    Returns NaN if no second path found (SP_FOUND=0).
+    Extract second dominant path features for visualization and analysis only.
+
+    Returns NaN fields when no valid second peak is detected.
     """
     cir = row[cir_cols].to_numpy(dtype=float)
     fp = int(row[fp_idx_col])
@@ -203,13 +191,7 @@ def extract_second_path_exploratory(
 
 def apply_outlier_capping(df: pd.DataFrame, iqr_k: float = OUTLIER_IQR_K) -> Tuple[pd.DataFrame, dict]:
     """
-    Apply IQR-based outlier capping per PDF Data Preparation / Preprocessing.
-    
-    Justification: Extreme measurements (hardware glitches, saturation) can skew learning.
-    IQR clipping is more robust than z-score for non-normal RF distributions.
-    Bounds fit on entire dataset; clipping applied uniformly (train/test consistency).
-    
-    Returns (df_capped, bounds_dict) for reproducibility and reporting.
+    Apply IQR-based clipping to numeric features and return clipping bounds.
     """
     df = df.copy()
     
@@ -232,12 +214,14 @@ def apply_outlier_capping(df: pd.DataFrame, iqr_k: float = OUTLIER_IQR_K) -> Tup
 
 
 def _safe_window(arr: np.ndarray, center: int, radius: int) -> np.ndarray:
+    """Return a bounded window around a center index."""
     start = max(0, center - radius)
     end = min(len(arr), center + radius + 1)
     return arr[start:end]
 
 
 def _top_two_peak_indices(arr: np.ndarray) -> tuple[int, int]:
+    """Find indices of two distinct peaks by suppressing the first peak neighborhood."""
     if len(arr) == 0:
         return -1, -1
     first = int(np.argmax(arr))
@@ -252,11 +236,7 @@ def _top_two_peak_indices(arr: np.ndarray) -> tuple[int, int]:
 
 def add_interpretable_cir_features(df: pd.DataFrame, cir_cols: list[str], fp_idx_col: str = "FP_IDX") -> pd.DataFrame:
     """
-    Add interpretable CIR-derived features per PDF Data Preparation / Preprocessing.
-    
-    Includes: energy windows, rise/decay time, skewness/kurtosis, peak ratios.
-    These capture signal characteristics relevant to LOS vs NLOS discrimination.
-    Designed to reduce reliance on raw 1016 CIR samples while preserving discriminative power.
+    Add interpretable CIR-derived features (energy windows and peak relationships).
     """
     df = df.copy()
     X = df[cir_cols].to_numpy(dtype=float)
@@ -297,14 +277,9 @@ def add_interpretable_cir_features(df: pd.DataFrame, cir_cols: list[str], fp_idx
 
 def build_feature_table(df: pd.DataFrame) -> Tuple[pd.DataFrame, dict]:
     """
-    Build feature table for supervised learning with rigorous data preparation.
-    
-    PDF Implementation:
-    - Feature extraction from CIR (PDF: data mining algorithms need meaningful inputs)
-    - Data reduction via engineered statistics vs full 1016-tap CIR
-    - Explicit two-path outputs: PATH_PAIR_CLASS and SECOND_PATH_RANGE
-    
-    Returns: (feature_table, metadata_dict) for tracking and reproducibility.
+    Build the final feature table for classification and regression tasks.
+
+    Returns a tuple of (feature_table, metadata).
     """
     df = df.copy()
     cir_cols = get_cir_columns(df)
@@ -443,7 +418,7 @@ def build_feature_table(df: pd.DataFrame) -> Tuple[pd.DataFrame, dict]:
 
 
 def summarize_dataset(df: pd.DataFrame) -> pd.DataFrame:
-    """Generate comprehensive dataset statistics for reporting (PDF Data Analysis)."""
+    """Generate a one-row summary table for reporting."""
     summary = {
         "rows": len(df),
         "columns": len(df.columns),
@@ -460,12 +435,14 @@ def summarize_dataset(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def save_engineered_dataset(df: pd.DataFrame, file_path: Path = ENGINEERED_DATA_FILE) -> Path:
+    """Persist the engineered feature table to CSV."""
     file_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(file_path, index=False)
     return file_path
 
 
 def load_engineered_dataset(file_path: Path = ENGINEERED_DATA_FILE) -> pd.DataFrame:
+    """Load a previously saved engineered feature table."""
     if not file_path.exists():
         raise FileNotFoundError(f"Engineered dataset not found: {file_path}")
     return pd.read_csv(file_path)
