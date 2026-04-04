@@ -4,6 +4,8 @@ Project summary report: https://www.overleaf.com/read/hbshbvrkyypj#33840b
 
 GitHub repository: https://github.com/DannonChoo/CSC3105_Project
 
+5 min Youtube Demo: https://www.youtube.com/watch?v=u_xffA9llMs
+
 ## Project Overview
 
 This project builds an end-to-end analytics pipeline for ultrawideband ranging data. It starts from the raw CSV parts under `data/`, cleans and preprocesses the channel impulse response signals, engineers interpretable features, trains predictive models, and writes plots, tables, trained models, and a metrics summary to `outputs/`.
