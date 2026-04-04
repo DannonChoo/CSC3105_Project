@@ -4,7 +4,7 @@ Project summary report: https://www.overleaf.com/read/hbshbvrkyypj#33840b
 
 GitHub repository: https://github.com/DannonChoo/CSC3105_Project
 
-5 min Youtube Demo: https://www.youtube.com/watch?v=u_xffA9llMs
+5 min Youtube Demo: https://www.youtube.com/watch?v=4LUbLdf90iM
 
 ## Project Overview
 
